@@ -1,0 +1,90 @@
+AERO 520 Final Project, Track 1: ramjet flow path
+Calorically perfect air: gamma = 1.40, R = 287.0 J/(kg K), cp = 1004.5 J/(kg K)
+Freestream: M = 3.00, T = 220.0 K, p = 8.000 kPa
+
+FREESTREAM
+  T0 = 616.000 K, p0 = 293.862 kPa, a = 297.315 m/s, u = 891.944 m/s
+
+PART A: INLET STARTING
+  M2 = 0.47519, p02/p01 = 0.32834, A/A*(Minf) = 4.23457
+  (At/Ac)min at design = 0.71922, isentropic limit = 0.23615
+  At/Ac = 0.75 starts at Minf >= 2.6051 (u = 774.54 m/s at Tinf)
+  Started throat Mach = 2.6976 (normal shock there: p02/p01 = 0.4244)
+  Unstarted throat Mach at design = 0.7893
+
+PART B: SHOCK AND DIFFUSER
+  p2 = 82.667 kPa, T2 = 589.38 K
+  p03 = 96.488 kPa, T03 = 616.00 K, p3 = 92.382 kPa, T3 = 608.40 K, A3/Ac = 1.7281
+  Entropy rise across the shock = 319.63 J/(kg K)
+
+PART C: COMBUSTOR
+  T0* = 2398.41 K, q_choke = 1.7904 MJ/kg, q(T04 = 1800 K) = 1.1893 MJ/kg
+  At the T0 limit: M4 = 0.54271, p4 = 71.134 kPa, T4 = 1699.87 K, p04 = 86.912 kPa
+  At thermal choking: p04/p03 = 0.8212, p4 = 41.861 kPa, T4 = 1998.67 K
+
+PART D AND DESIGN STUDY (q = 1.1893 MJ/kg)
+  pe = 1.10 pinf  Ae/A* = 1.9173, Me = 2.1492, pe = 8.800 kPa, Te = 935.63 K, ue = 1317.77 m/s, ceq = 1336.30 m/s
+  pe = pinf       Ae/A* = 2.0231, Me = 2.2102, pe = 8.000 kPa, Te = 910.49 K, ue = 1336.80 m/s, ceq = 1336.80 m/s
+  pe = 0.90 pinf  Ae/A* = 2.1489, Me = 2.2775, pe = 7.200 kPa, Te = 883.49 K, ue = 1356.93 m/s, ceq = 1336.17 m/s
+  Ae/A* = 1.5     Ae/A* = 1.5000, Me = 1.8541, pe = 13.921 kPa, Te = 1066.63 K, ue = 1213.81 m/s, ceq = 1321.08 m/s
+  Ae/A* = 5.0     Ae/A* = 5.0000, Me = 3.1748, pe = 1.825 kPa, Te = 596.85 K, ue = 1554.71 m/s, ceq = 1181.79 m/s
+  Grid optimum (401 x 351): ue = 1353.96 m/s at q = 1.1850 MJ/kg, Ae/A* = 2.140
+  No heat addition: ue = 793.71 m/s; ue = uinf at q = 0.1652 MJ/kg
+  Nozzle throat: A*/A3 = 0.4162 (q = 0), 0.7898 (design); A*/Ac = 1.3649, Ae/Ac = 2.7614
+  Smallest (pe behind an exit-plane normal shock)/pinf in the sweep = 2.411
+
+STATIONS AT THE RECOMMENDED DESIGN
+  st          M      p,kPa       T,K     p0,kPa      T0,K     A/Ac     s-sinf
+  inf    3.0000      8.000    220.00    293.862    616.00   1.0000      -0.00
+  2      0.4752     82.667    589.38     96.488    616.00   1.0000     319.63
+  3      0.2500     92.382    608.40     96.488    616.00   1.7281     319.63
+  4      0.5427     71.134   1699.87     86.912   1800.00   1.7281    1426.75
+  t      1.0000     45.914   1500.00     86.912   1800.00   1.3649    1426.75
+  e      2.2102      8.000    910.49     86.912   1800.00   2.7614    1426.75
+
+SENSITIVITY
+  Shock at inlet throat: p04 = 112.344 kPa, Ae/A* = 2.3468, Me = 2.3742, ue = 1384.33 m/s
+  Nozzle gamma = 1.3052: Ae/A* = 2.1733, Me = 2.2122, Te = 1030.50 K, ue = 1374.45 m/s
+  TPG air: cp(T03) = 1054.3, cp(T0max) = 1227.5 J/(kg K), gamma = 1.3740, 1.3052
+  TPG air: h(T0max) - h(T03) = 1.3746 MJ/kg (15.6% above cp*dT0); q = qT gives T04 = 1648.4 K
+
+VALIDATION AND CONVERGENCE
+  Normal shock, $M_1=3$: $M_2$                  computed 0.475191, tabulated 0.4752
+  Normal shock, $M_1=3$: $p_2/p_1$              computed 10.333333, tabulated 10.3333
+  Normal shock, $M_1=3$: $T_2/T_1$              computed 2.679012, tabulated 2.6790
+  Normal shock, $M_1=3$: $p_{0,2}/p_{0,1}$      computed 0.328344, tabulated 0.3283
+  Isentropic, $M=3$: $A/A^*$                    computed 4.234568, tabulated 4.2346
+  Isentropic, $M=3$: $T/T_0$                    computed 0.357143, tabulated 0.3571
+  Isentropic, $M=0.25$: $A/A^*$                 computed 2.402710, tabulated 2.4027
+  Isentropic, $M=0.25$: $p/p_0$                 computed 0.957453, tabulated 0.9575
+  Rayleigh, $M=0.24$: $T_0/T_0^*$               computed 0.239484, tabulated 0.2395
+  Rayleigh, $M=0.24$: $p_0/p_0^*$               computed 1.221255, tabulated 1.221
+  Rayleigh, $M=0.54$: $T_0/T_0^*$               computed 0.746952, tabulated 0.7470
+  Rayleigh, $M=0.54$: $p_0/p_0^*$               computed 1.097892, tabulated 1.098
+  Rayleigh, $M=0.54$: $p/p^*$                   computed 1.704255, tabulated 1.704
+  Course-notes starting example (Ac/At = 1.5): M_start = 4.1862
+  Rayleigh inversion, bisection vs closed form: max |dM4| = 3.41e-13
+  Area-Mach inversion, bisection vs fzero: |dMe| = 8.88e-16
+  Bisection iterations for M4: 40
+  RK4 march: N, |dM4|, momentum residual
+       2  1.126e-03  1.695e-04
+       4  1.162e-04  1.692e-05
+       8  9.387e-06  1.325e-06
+      16  6.664e-07  9.223e-08
+      32  4.436e-08  6.075e-09
+      64  2.860e-09  3.896e-10
+     128  1.816e-10  2.467e-11
+     256  1.144e-11  1.552e-12
+     512  7.174e-13  9.504e-14
+  RK4 observed order: 3.28 3.63 3.82 3.91 3.95 3.98 3.99 3.99 
+  Grid refinement: dq [kJ/kg], dAR, ue_grid [m/s], error [m/s]
+     100.000  0.25000  1299.475  57.458
+      50.000  0.12500  1338.491  18.443
+      25.000  0.06250  1347.917  9.017
+      12.500  0.03125  1352.605  4.328
+       6.250  0.01562  1354.995  1.938
+       3.125  0.00781  1356.178  0.755
+       1.562  0.00391  1356.764  0.169
+  Largest conservation residual at the design point: 5.29e-13
+  q = 0 limit: largest change across the combustor = 3.41e-13
+  q -> q_choke limit: M4 = 0.999999

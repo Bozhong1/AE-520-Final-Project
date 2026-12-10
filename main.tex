@@ -1,0 +1,474 @@
+\documentclass[conf]{new-aiaa}
+\usepackage[utf8]{inputenc}
+\usepackage{graphicx}
+\usepackage{amsmath}
+\usepackage{siunitx}
+\usepackage{longtable,tabularx}
+\usepackage{xcolor}
+\usepackage{listings}
+\setlength\LTleft{0pt}
+\graphicspath{{figures/}}
+\hypersetup{hidelinks}
+\newcommand{\natexlab}[1]{}  % no a/b/c after the year in the numbered reference list
+
+% Numbers quoted in the text are written by matlab/ramjet_report.m.
+\input{matlab/results/numbers.tex}
+
+% MATLAB listings in the appendix
+\lstset{
+  language=Matlab,
+  basicstyle=\ttfamily\scriptsize,
+  keywordstyle=\color{blue!60!black},
+  commentstyle=\color{green!35!black},
+  stringstyle=\color{red!55!black},
+  showstringspaces=false,
+  columns=fullflexible,
+  keepspaces=true,
+  breaklines=true,
+  frame=single,
+  framerule=0.3pt,
+  rulecolor=\color{black!40},
+  xleftmargin=2pt,
+  xrightmargin=2pt,
+  aboveskip=6pt,
+  belowskip=6pt
+}
+% Expandable \input for table bodies (plain \input cannot precede \hline)
+\makeatletter
+\newcommand{\tabinput}[1]{\@@input #1 }
+\makeatother
+\newcommand{\code}[1]{\subsection*{\texttt{\detokenize{#1}}}\lstinputlisting{matlab/#1}}
+
+\title{One-Dimensional Design Study of a Mach 3 Ramjet Flow Path: Inlet Starting, Heat Addition, and Nozzle Expansion}
+
+\author{Boyang Chen\footnote{Student, Department of Aerospace Engineering. Final project for AERO 520 Compressible Flow, Fall 2026, Track 1.}}
+\affil{University of Michigan, Ann Arbor, Michigan 48109}
+
+\begin{document}
+
+\maketitle
+
+\begin{abstract}
+A one-dimensional model of an idealized ramjet at a flight Mach number of 3.0 is used to find the heat addition and the nozzle expansion ratio that give the largest nozzle-exit velocity. The design must allow the inlet to start and keep the combustor from choking. It must also hold the combustor-exit stagnation temperature at or below \SI{1800}{K} and expand the flow to within 10\% of the ambient pressure. Air is treated as a calorically perfect gas. The flow path is a contracting inlet that ends in a normal shock, an isentropic subsonic diffuser, a constant-area combustor with heat addition, and a converging-diverging nozzle. The closed-form relations for these elements are combined with bisection root solves in MATLAB. The results are checked against tabulated values, conservation residuals, and an independent fourth-order Runge-Kutta integration of the differential conservation laws. The inlet contraction ratio of 0.75 is larger than the minimum starting value of \rAtAcMin, and the inlet starts at flight Mach numbers of \rMstart{} and above. Thermal choking occurs at a heat addition of \SI{\rQchoke}{MJ/kg}, but the temperature limit is reached first, at \SI{\rQT}{MJ/kg}. The exit velocity increases with heat addition up to that limit because it is proportional to the square root of the stagnation temperature. The stagnation-pressure loss in the combustor reduces only the usable expansion ratio. The largest acceptable exit velocity is \SI{\rUeOpt}{m/s} at an expansion ratio of \rARopt. The recommended design uses the pressure-matched expansion ratio of \rARdes, which gives \SI{\rUeDes}{m/s} and the largest thrust per unit mass flow.
+\end{abstract}
+
+\section{Nomenclature}
+
+{\renewcommand\arraystretch{1.0}
+\noindent\begin{longtable*}{@{}l @{\quad=\quad} l@{}}
+$A$ & cross-sectional area, \si{m^2} \\
+$A^*$ & area at which the local flow would be sonic, \si{m^2} \\
+$A_c$, $A_t$ & inlet capture area and inlet throat area, \si{m^2} \\
+$a$ & speed of sound, \si{m/s} \\
+$c$ & effective exhaust velocity, \si{m/s} \\
+$c_p$ & specific heat at constant pressure, \si{J/(kg.K)} \\
+$F(M)$ & isentropic area ratio $A/A^*$ at Mach number $M$ \\
+$h$ & specific enthalpy, \si{J/kg} \\
+$K_p$ & equilibrium constant of a reaction \\
+$M$ & Mach number \\
+$\dot{m}$ & mass flow rate, \si{kg/s} \\
+$p$ & pressure, \si{Pa} \\
+$q$ & heat added per unit mass of air, \si{J/kg} \\
+$R$ & specific gas constant, \si{J/(kg.K)} \\
+$s$ & specific entropy, \si{J/(kg.K)} \\
+$T$ & temperature, \si{K} \\
+$u$ & velocity, \si{m/s} \\
+$Y_i$ & mass fraction of species $i$ \\
+$\gamma$ & ratio of specific heats \\
+$\rho$ & density, \si{kg/m^3} \\
+$\tau(M)$ & Rayleigh-flow stagnation-temperature ratio $T_0/T_0^*$ at Mach number $M$ \\
+$\phi$ & fuel-air equivalence ratio \\
+\multicolumn{2}{@{}l}{\textit{Subscripts and superscript}}\\
+0 & stagnation state \\
+$\infty$ & freestream \\
+$s$ & immediately upstream of the inlet normal shock \\
+2, 3, 4 & downstream of the inlet shock, combustor entrance, combustor exit \\
+$e$ & nozzle exit \\
+$*$ & sonic state
+\end{longtable*}}
+
+\section{Introduction}
+\lettrine{A}{ ramjet} compresses the captured air by decelerating it, adds heat at low Mach number, and expands the heated gas through a nozzle. Each process changes the stagnation state of the flow. The inlet shock and the heat addition lower the stagnation pressure, and the heat addition raises the stagnation temperature. This report quantifies those changes for the flow path specified in the project statement \cite{project}. The analysis uses the one-dimensional relations for normal shocks, isentropic area change, and frictionless constant-area heat addition \cite{liepmann,anderson}.
+
+The study has four objectives. The first is to find the inlet contraction limit for starting. The second is to find the combustor-exit state as a function of heat addition, including the thermal-choking limit. The third is to find the nozzle-exit state as a function of expansion ratio. The fourth is to select the heat addition and expansion ratio that give the largest acceptable exit velocity. Sections~\ref{sec:model} and \ref{sec:equations} define the model and the numerical method. Sections~\ref{sec:baseline} to \ref{sec:design} present the baseline solution, its validation, and the design study. Section~\ref{sec:advanced} describes how equilibrium combustion products would replace the calorically perfect gas (CPG) model.
+
+\section{Flow-Path Model and Assumptions}
+\label{sec:model}
+Figure~\ref{fig:schematic} shows the modeled system. Station $\infty$ is the freestream, and station 2 is immediately downstream of the inlet normal shock. Stations 3 and 4 are the combustor entrance and exit, and station $e$ is the nozzle exit. An asterisk marks the nozzle throat. Only area ratios enter the model, so the axial lengths in Fig.~\ref{fig:schematic} are arbitrary. Table~\ref{tab:assumptions} lists the assumptions and the boundary conditions of each element.
+
+The project statement prescribes a normal inlet shock at the design Mach number. In a started inlet with $A_t/A_c = 0.75$, the flow is supersonic through the inlet throat, where $M = \rMtStarted$. It returns to $M = 3.0$ in the diverging passage at the station where the area again equals $A_c$. The baseline model places the shock at that station. A shock closer to the inlet throat is weaker, and Sec.~\ref{sec:sensitivity} examines that case.
+
+\begin{figure}[hbt!]
+\centering
+\includegraphics{fig_schematic}
+\caption{Ramjet flow path with stations, Mach numbers, and area ratios at the recommended design. The duct radius is proportional to the square root of the area.}
+\label{fig:schematic}
+\end{figure}
+
+\begin{table}[hbt!]
+\caption{Assumptions and boundary conditions}
+\label{tab:assumptions}
+\centering
+\small
+\begin{tabular}{p{0.19\textwidth}p{0.43\textwidth}p{0.30\textwidth}}
+\hline
+Element & Model and assumptions & Boundary or matching condition \\
+\hline
+All elements & Steady, one-dimensional, inviscid flow of air; CPG with $\gamma = 1.4$, $R = \SI{287}{J/(kg.K)}$, $c_p = \SI{1004.5}{J/(kg.K)}$; no body forces or shaft work; adiabatic walls, so heat enters only as $q$ in the combustor; fuel mass neglected & Constant mass flow rate \\
+Freestream ($\infty$) & Uniform flow that fills the capture area $A_c$ & $M_\infty = 3.0$, $T_\infty = \SI{220}{K}$, $p_\infty = \SI{8.0}{kPa}$ \\
+Inlet during starting & Normal shock at the capture plane; isentropic subsonic contraction to the inlet throat & $A_t/A_c = 0.75$; sonic throat at the starting limit \\
+Started inlet ($\infty$ to 2) & Isentropic supersonic flow through the inlet throat; one adiabatic normal shock & Shock Mach number $M_s = M_\infty = 3.0$ \\
+Diffuser (2 to 3) & Isentropic, adiabatic, subsonic flow & $M_3 = 0.25$ \\
+Combustor (3 to 4) & Constant area, no friction; heat $q$ added per unit mass (Rayleigh flow) & $0 \le q \le \SI{2.0}{MJ/kg}$; $M_4 < 1$; $T_{0,4} \le \SI{1800}{K}$ \\
+Nozzle (4 to $e$) & Isentropic, adiabatic flow; sonic throat; supersonic, shock-free divergent section & $1.5 \le A_e/A^* \le 5.0$; $|p_e - p_\infty|/p_\infty \le 0.10$ \\
+\hline
+\end{tabular}
+\end{table}
+
+\section{Governing Equations and Numerical Method}
+\label{sec:equations}
+\subsection{Conservation Laws and Gas Model}
+Consider two stations $a$ and $b$ of a steady one-dimensional flow. Conservation of mass, momentum, and energy require
+\begin{equation}
+\rho_a u_a A_a = \rho_b u_b A_b, \qquad
+p_a + \rho_a u_a^2 = p_b + \rho_b u_b^2, \qquad
+h_a + \tfrac{1}{2}u_a^2 + q = h_b + \tfrac{1}{2}u_b^2
+\label{eq:cons}
+\end{equation}
+where $q$ is the heat added per unit mass between the stations. The momentum equation in this form applies to a frictionless element of constant area. For the CPG, $p = \rho R T$, $h = c_p T$, and $a^2 = \gamma R T$. The stagnation state and the isentropic area ratio are
+\begin{equation}
+\frac{T_0}{T} = 1 + \frac{\gamma-1}{2}M^2, \qquad
+\frac{p_0}{p} = \left(\frac{T_0}{T}\right)^{\gamma/(\gamma-1)}, \qquad
+\frac{A}{A^*} = F(M) = \frac{1}{M}\left[\frac{2}{\gamma+1}\left(1+\frac{\gamma-1}{2}M^2\right)\right]^{(\gamma+1)/[2(\gamma-1)]}
+\label{eq:isen}
+\end{equation}
+and the entropy change is $s_b - s_a = c_p\ln(T_{0,b}/T_{0,a}) - R\ln(p_{0,b}/p_{0,a})$. The mass flow rate through a sonic area is proportional to $p_0A^*/\sqrt{T_0}$. For a fixed mass flow rate,
+\begin{equation}
+\frac{A^*_b}{A^*_a} = \frac{p_{0,a}}{p_{0,b}}\sqrt{\frac{T_{0,b}}{T_{0,a}}}
+\label{eq:astar}
+\end{equation}
+so a stagnation-pressure loss and a stagnation-temperature rise both enlarge the sonic area that the downstream flow requires. Equation~\eqref{eq:astar} links inlet starting, thermal choking, and the size of the nozzle throat.
+
+\subsection{Inlet Starting}
+During starting, a normal shock stands at the capture plane. For an upstream Mach number $M_1$, the Mach number and the stagnation pressure behind a normal shock are \cite{liepmann,anderson}
+\begin{equation}
+M_2^2 = \frac{2+(\gamma-1)M_1^2}{2\gamma M_1^2-(\gamma-1)}, \qquad
+\frac{p_{0,2}}{p_{0,1}} = \left[\frac{(\gamma+1)M_1^2}{2+(\gamma-1)M_1^2}\right]^{\gamma/(\gamma-1)}\left[\frac{\gamma+1}{2\gamma M_1^2-(\gamma-1)}\right]^{1/(\gamma-1)}
+\label{eq:shock}
+\end{equation}
+The shock can pass through the inlet throat only if the throat is at least as large as the sonic area of the post-shock flow. With Eq.~\eqref{eq:astar}, the minimum contraction ratio is
+\begin{equation}
+\left(\frac{A_t}{A_c}\right)_{\min} = \frac{1}{F(M_\infty)\,(p_{0,2}/p_{0,1})} = \frac{1}{F(M_2)}
+\label{eq:kant}
+\end{equation}
+which is the Kantrowitz criterion \cite{notes}. Reference~\cite{liepmann} derives the same condition for the second throat of a supersonic wind tunnel. The isentropic limit $A^*/A_c = 1/F(M_\infty)$ is the smallest throat that passes the flow after the inlet has started.
+
+\subsection{Normal Shock, Diffuser, and Combustor}
+Station 2 follows from Eq.~\eqref{eq:shock} with $M_1 = M_s$ and constant $T_0$. The diffuser keeps $p_0$ and $T_0$, so station 3 follows from Eq.~\eqref{eq:isen} with $M_3 = 0.25$ and $A_3/A_2 = F(M_3)/F(M_2)$.
+
+For the constant-area combustor, Eq.~\eqref{eq:cons} gives the Rayleigh relations \cite{anderson,notes}. With the sonic state as reference,
+\begin{equation}
+\tau(M) \equiv \frac{T_0}{T_0^*} = \frac{(\gamma+1)M^2\left[2+(\gamma-1)M^2\right]}{(1+\gamma M^2)^2}, \qquad
+\frac{p_0}{p_0^*} = \frac{\gamma+1}{1+\gamma M^2}\left[\frac{2+(\gamma-1)M^2}{\gamma+1}\right]^{\gamma/(\gamma-1)}
+\label{eq:rayleigh}
+\end{equation}
+together with $p/p^* = (\gamma+1)/(1+\gamma M^2)$ and $T/T^* = M^2(p/p^*)^2$. The energy equation gives the exit stagnation temperature, and the exit Mach number is the subsonic root of the stagnation-temperature relation:
+\begin{equation}
+T_{0,4} = T_{0,3} + \frac{q}{c_p}, \qquad \tau(M_4) = \tau(M_3)\,\frac{T_{0,4}}{T_{0,3}}
+\label{eq:m4}
+\end{equation}
+A root exists only for $T_{0,4} \le T_0^* = T_{0,3}/\tau(M_3)$. The heat addition that brings the exit to $M_4 = 1$ (thermal choking) is therefore
+\begin{equation}
+q_{\mathrm{choke}} = c_p T_{0,3}\left[\frac{1}{\tau(M_3)} - 1\right]
+\label{eq:qchoke}
+\end{equation}
+
+\subsection{Nozzle}
+The nozzle flow is isentropic with $p_0 = p_{0,4}$ and $T_0 = T_{0,4}$. The throat is sonic, so $A^* = A_4/F(M_4)$, and the exit Mach number is the supersonic root of
+\begin{equation}
+F(M_e) = A_e/A^*
+\label{eq:me}
+\end{equation}
+The exit pressure and temperature follow from Eq.~\eqref{eq:isen}, and the exit velocity is
+\begin{equation}
+u_e = M_e\sqrt{\gamma R T_e} = \sqrt{2c_pT_{0,4}\left[1-\left(\frac{p_e}{p_{0,4}}\right)^{(\gamma-1)/\gamma}\right]}
+\label{eq:ue}
+\end{equation}
+For a nozzle that expands to a prescribed $p_e$, Eq.~\eqref{eq:isen} gives $M_e$ directly. With the fuel mass neglected, the thrust per unit mass flow is $c - u_\infty$, where the effective exhaust velocity
+\begin{equation}
+c = u_e + \frac{p_e - p_\infty}{\rho_e u_e}
+\label{eq:ceq}
+\end{equation}
+includes the pressure force on the exit plane \cite{anderson}.
+
+\subsection{Numerical Method}
+\label{sec:numerical}
+The model is implemented in MATLAB R2024b; the Appendix lists the source code. Equations~\eqref{eq:isen} to \eqref{eq:rayleigh} and \eqref{eq:qchoke} to \eqref{eq:ceq} are evaluated directly. Four quantities are roots of nonlinear equations and are found by bisection. The starting Mach number is the root of Eq.~\eqref{eq:kant} with $(A_t/A_c)_{\min} = 0.75$ on the bracket $[1, 10]$. The combustor-exit Mach number is the root of Eq.~\eqref{eq:m4} on $[M_3, 1]$, and the nozzle-exit Mach number is the root of Eq.~\eqref{eq:me} on $[1, 10]$. The supersonic Mach number at the inlet throat is the root of Eq.~\eqref{eq:isen} on $[1, M_\infty]$.
+
+Bisection is used for two reasons. The bracket selects the solution branch, which is subsonic for the combustor and supersonic for the nozzle. Bisection also converges whenever the bracket contains a sign change. A value of $T_{0,4}$ above $T_0^*$ leaves Eq.~\eqref{eq:m4} without a root and is reported as thermal choking. Each solve stops when the bracket is narrower than $10^{-12}$ in Mach number.
+
+The design study evaluates the model on a grid of \rNq{} values of $q$ (spacing \SI{\rDq}{kJ/kg}) and \rNAR{} values of $A_e/A^*$ (spacing \rDAR).
+
+For validation only, the combustor is also solved without the algebraic Rayleigh relations. For constant-area frictionless flow of a CPG with heat addition, the differential forms of Eq.~\eqref{eq:cons} are \cite{notes}
+\begin{equation}
+\frac{\mathrm{d}(M^2)}{\mathrm{d}T_0} = \frac{M^2(1+\gamma M^2)\left(1+\frac{\gamma-1}{2}M^2\right)}{(1-M^2)\,T_0}, \qquad
+\frac{\mathrm{d}p}{\mathrm{d}T_0} = -\frac{\gamma p M^2\left(1+\frac{\gamma-1}{2}M^2\right)}{(1-M^2)\,T_0}
+\label{eq:ode}
+\end{equation}
+These equations are integrated from $T_{0,3}$ to $T_{0,4}$ in $N$ equal steps with the classical fourth-order Runge-Kutta method. The static temperature follows from mass conservation, which requires $pM/\sqrt{T}$ to be constant.
+
+\section{Baseline Solution}
+\label{sec:baseline}
+\subsection{Inlet Starting}
+At $M_\infty = 3.0$ the freestream stagnation state is $T_{0,\infty} = \SI{\rTzeroInf}{K}$ and $p_{0,\infty} = \SI{\rPzeroInf}{kPa}$, and the flight speed is $u_\infty = \SI{\rUinf}{m/s}$. A normal shock at this Mach number gives $M_2 = \rMtwo$ and $p_{0,2}/p_{0,1} = \rPzeroRatio$. With $F(M_\infty) = \rFinf$, Eq.~\eqref{eq:kant} gives $(A_t/A_c)_{\min} = \rAtAcMin$. The isentropic limit is \rAtAcIsen. The design contraction $A_t/A_c = 0.75$ is \rMargin\% above the minimum, so the inlet starts at the design condition. Figure~\ref{fig:starting} shows both limits as functions of flight Mach number. Because the Kantrowitz limit decreases as the Mach number increases, a contraction of 0.75 starts at every flight Mach number of \rMstart{} and above. At $T_\infty = \SI{220}{K}$ this Mach number corresponds to a flight speed of \SI{\rUstart}{m/s}. Below it, the post-shock flow needs a sonic area larger than $A_t$, and the shock stays ahead of the inlet.
+
+With the shock at the capture plane at $M_\infty = 3.0$, the throat Mach number is \rMtUnstarted. The throat is not choked, so the shock can be swallowed. In the started inlet the throat Mach number is \rMtStarted.
+
+\begin{figure}[hbt!]
+\centering
+\includegraphics{fig_starting}
+\caption{Starting limits of the inlet contraction ratio. The circle marks the lowest flight Mach number at which the design contraction starts, and the square marks the minimum contraction ratio at the design Mach number.}
+\label{fig:starting}
+\end{figure}
+
+\subsection{Normal Shock and Diffuser}
+Across the inlet shock the static pressure and temperature rise to $p_2 = \SI{\rPtwo}{kPa}$ and $T_2 = \SI{\rTtwo}{K}$. The stagnation pressure falls by \rShockLoss\%, and the entropy rises by \SI{\rDsShock}{J/(kg.K)}. The isentropic deceleration to $M_3 = 0.25$ requires $A_3/A_c = \rAthree$ and gives $p_3 = \SI{\rPthree}{kPa}$, $T_3 = \SI{\rTthree}{K}$, $p_{0,3} = \SI{\rPzeroThree}{kPa}$, and $T_{0,3} = \SI{\rTzeroThree}{K}$. The static pressure at the combustor entrance is \rRamRatio{} times the ambient pressure.
+
+\subsection{Heat Addition}
+For $M_3 = 0.25$, $\tau(M_3) = \rTauThree$ and $T_0^* = \SI{\rTzeroStar}{K}$. Equation~\eqref{eq:qchoke} gives the thermal-choking limit, $q_{\mathrm{choke}} = \SI{\rQchoke}{MJ/kg}$. Equation~\eqref{eq:m4} with $T_{0,4} = \SI{1800}{K}$ gives the heat addition at the temperature limit, $q = \SI{\rQT}{MJ/kg}$. The temperature limit is reached at \rQratio\% of the choking heat addition, so the temperature limit and not thermal choking bounds the design. At the temperature limit the combustor-exit state is $M_4 = \rMfour$, $p_4 = \SI{\rPfour}{kPa}$, $T_4 = \SI{\rTfour}{K}$, and $p_{0,4} = \SI{\rPzeroFour}{kPa}$.
+
+Figure~\ref{fig:heat} and Table~\ref{tab:sweep} show the effect of heat addition. The stagnation temperature rises linearly with $q$. The Mach number rises slowly at first and then steeply, because the right side of Eq.~\eqref{eq:ode} is proportional to $1/(1-M^2)$. The stagnation pressure falls, by \rPzeroLossComb\% at the temperature limit and by \rPzeroLossChoke\% at choking, because heat added at Mach number $M$ changes it at the rate $\mathrm{d}p_0/p_0 = -(\gamma M^2/2)\,\mathrm{d}T_0/T_0$ \cite{notes}. The static pressure falls as the flow accelerates. The static temperature reaches its maximum of \SI{\rTfourMax}{K} at $M_4 = 1/\sqrt{\gamma} = \rMTmax$. Beyond that Mach number it decreases although heat is still being added, because the added heat and part of the thermal energy are converted to kinetic energy.
+
+For $q > q_{\mathrm{choke}}$ no steady solution exists with $M_3 = 0.25$. Equation~\eqref{eq:astar} shows the reason: the heated flow would need a sonic area larger than the combustor area. The flow upstream must change. The mass flow or the entrance Mach number must decrease, which in a ramjet moves the inlet shock upstream and can unstart the inlet \cite{notes}.
+
+\begin{figure}[hbt!]
+\centering
+\includegraphics{fig_heat}
+\caption{Effect of heat addition on a) temperature, b) pressure, and c) Mach number at the combustor exit, and on d) the nozzle-exit velocity. Light shading marks $T_{0,4} > \SI{1800}{K}$. Dark shading marks heat additions beyond thermal choking, for which no steady solution exists with $M_3 = 0.25$.}
+\label{fig:heat}
+\end{figure}
+
+\begin{table}[hbt!]
+\caption{Combustor-exit state and pressure-matched nozzle ($p_e = p_\infty$) for selected heat additions}
+\label{tab:sweep}
+\centering
+\small
+\begin{tabular}{cccccccccc}
+\hline
+$q$, MJ/kg & $M_4$ & $p_4$, kPa & $T_4$, K & $p_{0,4}$, kPa & $T_{0,4}$, K & $A_e/A^*$ & $M_e$ & $T_e$, K & $u_e$, m/s \\
+\hline
+\tabinput{matlab/results/tab_sweep.tex}
+\hline
+\end{tabular}
+\end{table}
+
+\subsection{Nozzle}
+For every combustor state the supersonic nozzle solution follows from Eqs.~\eqref{eq:me} and \eqref{eq:ue}. The exit Mach number depends only on $A_e/A^*$, so at a fixed expansion ratio the ratios $T_e/T_{0,4}$ and $p_e/p_{0,4}$ are fixed and $u_e$ is proportional to $\sqrt{T_{0,4}}$. Table~\ref{tab:sweep} lists the pressure-matched nozzle, which expands to $p_e = p_\infty$. Without heat addition this nozzle gives $u_e = \SI{\rUeNoHeat}{m/s}$, which is lower than the flight speed because of the stagnation-pressure loss of the inlet shock. The exit velocity exceeds the flight speed only for $q > \SI{\rQeven}{MJ/kg}$. At the temperature limit the pressure-matched nozzle has $A_e/A^* = \rARdes$, $M_e = \rMeDes$, $T_e = \SI{\rTeDes}{K}$, and $u_e = \SI{\rUeDes}{m/s}$.
+
+The supersonic solution is valid inside the nozzle as long as a normal shock at the exit plane would produce a pressure above $p_\infty$. For all combinations of $q$ and $A_e/A^*$ in the study, that pressure is at least \rMinShockExit{} times $p_\infty$.
+
+\section{Validation and Convergence}
+\label{sec:validation}
+\subsection{Tabulated Values, Known Results, and Limiting Cases}
+Table~\ref{tab:validation} compares the implemented relations with the course gas tables for normal shocks and isentropic flow \cite{notes} and with the Rayleigh-flow table of Ref.~\cite{anderson}. Every value agrees to the number of digits printed in the tables.
+
+Three further checks use known results. The course notes give a starting Mach number of approximately 4.19 for a capture-to-throat area ratio of 1.5 \cite{notes}; the bisection solve of Eq.~\eqref{eq:kant} gives \rMstartNotes. Equation~\eqref{eq:m4} is a quadratic equation in $M_4^2$ and therefore has a closed-form subsonic root. Over the whole sweep, the bisection result differs from that root by at most $\rClosedDiff$ in Mach number. For Eq.~\eqref{eq:me}, bisection and the MATLAB function \texttt{fzero} differ by $\rFzeroDiff$.
+
+The limiting cases behave correctly. For $q = 0$ the combustor exit reproduces the entrance state to within $\rLimQzero$, and for $q \rightarrow q_{\mathrm{choke}}$ the exit Mach number approaches 1.
+
+\subsection{Conservation Checks and Independent Numerical Solution}
+Three checks were made at the recommended design. The mass flow rate was recomputed at every station from $\rho u A$. The momentum and energy balances of Eq.~\eqref{eq:cons} were evaluated across the shock and across the combustor. The entropy change was evaluated across the diffuser and the nozzle. The largest relative residual is $\rConsMax$, which is the level set by the root-solve tolerance.
+
+Figure~\ref{fig:validation}b compares the Runge-Kutta integration of Eq.~\eqref{eq:ode} with the algebraic solution at the temperature limit. The error in $M_4$ decreases with the fourth power of the step size: the observed order is \rRkOrder{} between 16 and 32 steps and \rRkOrderFine{} between 256 and 512 steps. With \rRkNref{} steps the error in $M_4$ is $\rRkErrRef$ and the momentum residual is $\rRkMomRef$. The algebraic and the differential solutions of the conservation laws therefore agree to within the discretization error of the integration.
+
+\subsection{Convergence}
+Figure~\ref{fig:validation}a shows the bisection history for $M_4$. The error stays within the bracket half-width, which halves with each iteration, and the tolerance is reached after \rBisIter{} iterations.
+
+Figure~\ref{fig:validation}c shows the effect of the sweep resolution on the design result. The best feasible grid point underestimates the largest acceptable exit velocity by \SI{\rGridErrCoarse}{m/s} on the coarsest grid ($\Delta q = \SI{100}{kJ/kg}$) and by \SI{\rGridErrFine}{m/s} on the finest ($\Delta q = \SI{\rGridDqFine}{kJ/kg}$). The error is approximately first order in the grid spacing because the optimum lies on constraint boundaries that do not coincide with grid points. On the grid of Sec.~\ref{sec:numerical} the difference is \SI{\rGridDiff}{m/s}, or \rGridDiffPct\%. For this reason the reported optimum is computed from the constraint equations and is not read from the grid.
+
+\begin{table}[hbt!]
+\caption{Comparison with tabulated values for $\gamma = 1.4$}
+\label{tab:validation}
+\centering
+\small
+\begin{tabular}{lccc}
+\hline
+Quantity & Present code & Table & Relative difference \\
+\hline
+\tabinput{matlab/results/tab_validation.tex}
+\hline
+\end{tabular}
+\end{table}
+
+\begin{figure}[hbt!]
+\centering
+\includegraphics{fig_validation}
+\caption{Convergence of the numerical procedures: a) bisection solve for $M_4$, b) Runge-Kutta integration of the differential conservation laws, and c) design-sweep grid.}
+\label{fig:validation}
+\end{figure}
+
+\section{Design Study}
+\label{sec:design}
+\subsection{Method}
+The design variables are $q$ and $A_e/A^*$, and the objective is the largest $u_e$. A design is acceptable if 1) $M_4 < 1$, 2) $T_{0,4} \le \SI{1800}{K}$, 3) $1.5 \le A_e/A^* \le 5.0$, and 4) $|p_e - p_\infty|/p_\infty \le 0.10$. The model was evaluated on the grid of Sec.~\ref{sec:numerical} to map $u_e$ and the constraints (Fig.~\ref{fig:map}). The map shows that $u_e$ increases with both variables everywhere, so the optimum lies where two constraint boundaries meet. Those boundaries were then solved directly: $q$ from $T_{0,4} = \SI{1800}{K}$, and $A_e/A^*$ from the prescribed $p_e$.
+
+\begin{figure}[hbt!]
+\centering
+\includegraphics{fig_map}
+\caption{Nozzle-exit velocity as a function of heat addition and nozzle expansion ratio. The dashed lines are $p_e = 0.9\,p_\infty$ (upper) and $p_e = 1.1\,p_\infty$ (lower). The thick outline encloses the designs that satisfy all constraints.}
+\label{fig:map}
+\end{figure}
+
+\subsection{Largest Acceptable Exit Velocity and Recommended Design}
+Three trends in Fig.~\ref{fig:map} determine the result. First, at fixed $A_e/A^*$ the exit velocity is proportional to $\sqrt{T_{0,4}}$, so it increases with $q$ up to the temperature limit. Second, at fixed $q$ the exit velocity increases with $A_e/A^*$, because a larger expansion ratio converts more of the stagnation enthalpy to kinetic energy. Third, the pressure band is narrow and moves to smaller $A_e/A^*$ as $q$ increases, because the combustor lowers $p_{0,4}$ and with it the pressure ratio $p_{0,4}/p_\infty$ available to the nozzle.
+
+The largest acceptable exit velocity therefore occurs at the temperature limit and at the low-pressure edge of the band, $p_e = 0.9\,p_\infty$:
+\begin{equation}
+q = \SI{\rQT}{MJ/kg}, \qquad A_e/A^* = \rARopt, \qquad M_e = \rMeOpt, \qquad u_e = \SI{\rUeOpt}{m/s}
+\end{equation}
+Table~\ref{tab:design} lists this design with the other nozzle candidates at the same heat addition. The pressure-matched nozzle gives \SI{\rUeDes}{m/s}, which is \SI{\rUeOptDelta}{m/s} (\rUeOptGain\%) lower. The bounds of the allowable expansion ratio give larger differences in $u_e$, but both lie far outside the pressure band.
+
+Exit velocity alone does not measure thrust when $p_e \ne p_\infty$. Figure~\ref{fig:nozzle}a compares $u_e$ with the effective exhaust velocity of Eq.~\eqref{eq:ceq}. The effective exhaust velocity is largest for $p_e = p_\infty$ and changes by at most \rCeqOptLoss\% across the pressure band, whereas at $A_e/A^* = 5.0$ it is \SI{\rCeqARmax}{m/s}. Overexpanding to $0.9\,p_\infty$ adds \rUeOptGain\% to $u_e$, but the pressure force on the exit plane removes the gain. The recommended design is therefore the pressure-matched nozzle at the temperature limit:
+\begin{equation}
+q = \SI{\rQT}{MJ/kg}, \qquad A_e/A^* = \rARdes, \qquad M_e = \rMeDes, \qquad u_e = c = \SI{\rUeDes}{m/s}
+\end{equation}
+Its thrust per unit mass flow of air is $c - u_\infty = \SI{\rFspDes}{m/s}$.
+
+\begin{table}[hbt!]
+\caption{Nozzle candidates at the temperature limit, $q = \SI{\rQT}{MJ/kg}$}
+\label{tab:design}
+\centering
+\small
+\begin{tabular}{lcccccc}
+\hline
+Nozzle & $A_e/A^*$ & $M_e$ & $p_e/p_\infty$ & $T_e$, K & $u_e$, m/s & $c$, m/s \\
+\hline
+\tabinput{matlab/results/tab_design.tex}
+\hline
+\end{tabular}
+\end{table}
+
+\begin{figure}[hbt!]
+\centering
+\includegraphics{fig_nozzle}
+\caption{Nozzle trade at the temperature limit: a) exit velocity and effective exhaust velocity as functions of expansion ratio, and b) exit velocity of the pressure-matched nozzle as a function of the inlet stagnation-pressure recovery $p_{0,3}/p_{0,\infty}$.}
+\label{fig:nozzle}
+\end{figure}
+
+\subsection{Effect of the Stagnation Conditions on Exit Velocity}
+Figure~\ref{fig:stations} and Table~\ref{tab:stations} show the recommended design station by station. The stagnation temperature changes only in the combustor, where it rises by a factor of \rTzeroGain. The stagnation pressure falls by \rShockLoss\% across the inlet shock and by a further \rPzeroLossComb\% in the combustor. The entropy rises by \SI{\rDsShock}{J/(kg.K)} across the shock and by \SI{\rDsComb}{J/(kg.K)} in the combustor.
+
+Equation~\eqref{eq:ue} separates the two effects. The factor $\sqrt{2c_pT_{0,4}}$ is the velocity that a complete expansion to zero pressure would give; at \SI{1800}{K} it is \SI{\rUeIdeal}{m/s}. The bracket is the fraction of the stagnation enthalpy that the available pressure ratio converts to kinetic energy. For the recommended design $p_{0,4}/p_\infty = \rPratioDes$, and $u_e$ is \rUeFrac\% of that velocity. Heat addition raises the first factor by $\sqrt{T_{0,4}/T_{0,3}} = \rSqrtTzeroRatio$. The exit velocity of the pressure-matched nozzle rises by the smaller factor \rUeRatioHeat, because the lower $p_{0,4}$ reduces the matched exit Mach number from \rMeNoHeat{} to \rMeDes. The inlet shock acts only through the second factor: it leaves $T_0$ unchanged and reduces the pressure ratio available to the nozzle by a factor of about three.
+
+The stagnation conditions also set the nozzle throat. By Eq.~\eqref{eq:astar}, the sonic area at station 4 is \rAstarGrowth{} times the sonic area of the freestream. The required throat area is $A^*/A_3 = \rAstarAthreeNoHeat$ without heat addition and \rAstarAthreeDes{} at the recommended design, so the throat must open as heat is added if $M_3$ is to stay at 0.25.
+
+\begin{figure}[hbt!]
+\centering
+\includegraphics{fig_stations}
+\caption{Station-by-station distributions at the recommended design: a) static and stagnation pressure, b) static and stagnation temperature, and c) Mach number. Solid lines are static values and dashed lines are stagnation values. The abscissa is a schematic coordinate; markers show the station values of Table~\ref{tab:stations}.}
+\label{fig:stations}
+\end{figure}
+
+\begin{table}[hbt!]
+\caption{Station states at the recommended design}
+\label{tab:stations}
+\centering
+\small
+\begin{tabular}{cccccccc}
+\hline
+Station & $M$ & $p$, kPa & $T$, K & $p_0$, kPa & $T_0$, K & $A/A_c$ & $s - s_\infty$, J/(kg$\cdot$K) \\
+\hline
+\tabinput{matlab/results/tab_stations.tex}
+\hline
+\end{tabular}
+\end{table}
+
+\subsection{Sensitivity and Dominant Approximation}
+\label{sec:sensitivity}
+Table~\ref{tab:sens} shows how the recommended design responds to two modeling assumptions: the position of the inlet shock and the ratio of specific heats in the nozzle. If the inlet shock stands at the inlet throat, where $M_s = \rMtStarted$, the stagnation-pressure recovery rises from \rPzeroRatio{} to \rPzeroRatioThroat. The matched expansion ratio then increases by \rARthrGain\% and the exit velocity by \rUeThrGain\%. Figure~\ref{fig:nozzle}b extends this result to other values of the inlet recovery.
+
+The second row replaces $\gamma = 1.4$ by a constant value of \rGamN{} in the nozzle only, with $T_{0,4}$ and $p_{0,4}$ unchanged. This is the value for thermally perfect air at \SI{1800}{K}. It follows from the harmonic-oscillator expression for the vibrational energy of a diatomic gas, with air taken as 79\% $\mathrm{N_2}$ and 21\% $\mathrm{O_2}$ by mole. The vibrational frequencies given in Ref.~\cite{anderson} correspond to characteristic vibrational temperatures of \SI{3390}{K} for $\mathrm{N_2}$ and \SI{2270}{K} for $\mathrm{O_2}$. The matched expansion ratio increases by \rARgamGain\% and the exit velocity by \rUeGamGain\%. The gas cools in the nozzle and $\gamma$ rises again, so a constant value is expected to overstate both changes.
+
+The CPG model of the combustor and nozzle is judged to be the dominant approximation, for two reasons. First, the recommended design lies on the temperature limit, and $c_p$ relates that limit to the heat addition. The same thermally perfect model gives $c_p = \SI{\rCpTlo}{kJ/(kg.K)}$ at $T_{0,3}$ and \SI{\rCpThi}{kJ/(kg.K)} at \SI{1800}{K}. The enthalpy rise between these temperatures is \SI{\rQTtpg}{MJ/kg}, which is \rDhPct\% larger than the constant-$c_p$ value. A heat addition of \SI{\rQT}{MJ/kg} would then raise $T_{0,4}$ only to \SI{\rTzeroFourTPG}{K}, which is \SI{\rDTzeroTPG}{K} below the limit. The course notes describe this effect: because $c_p(T)$ increases, a given heat input produces a smaller temperature rise than the CPG estimate \cite{notesone}. Second, the CPG model is the only assumption examined here that changes all three design values: the heat addition, the expansion ratio (\rARgamGain\%), and the exit velocity (\rUeGamGain\%). The shock position changes the expansion ratio and the exit velocity by comparable or larger amounts, but it does not change the heat addition, and the project statement prescribes it.
+
+\begin{table}[hbt!]
+\caption{Sensitivity of the recommended design (pressure-matched nozzle at $T_{0,4} = \SI{1800}{K}$)}
+\label{tab:sens}
+\centering
+\small
+\begin{tabular}{lccccc}
+\hline
+Case & $p_{0,4}$, kPa & $A_e/A^*$ & $M_e$ & $u_e$, m/s & Change in $u_e$, \% \\
+\hline
+\tabinput{matlab/results/tab_sens.tex}
+\hline
+\end{tabular}
+\end{table}
+
+\section{Advanced Thermodynamics}
+\label{sec:advanced}
+The CPG combustor treats combustion as a prescribed heat input to a gas of fixed composition. A more realistic model burns a methane-air mixture to chemical equilibrium. This section describes how that model would be implemented and how it would change the results. It was not implemented.
+
+\subsection{Where the Thermodynamic Model Enters}
+The inlet and the diffuser can remain CPG. Their temperature does not exceed \SI{616}{K}, where the thermally perfect model of Sec.~\ref{sec:sensitivity} gives a $c_p$ that is \rCpErrLo\% above the baseline value. The model changes in three places.
+
+\subsubsection{Mixture at Station 3}
+The reactants are defined by the equivalence ratio $\phi$ through $\mathrm{CH_4} + (2/\phi)(\mathrm{O_2} + 3.76\,\mathrm{N_2})$. This expression fixes the mass fractions $Y_i$ of the unburned mixture, and its state is $T_3$ and $p_3$. The equivalence ratio replaces $q$ as the design variable. The fuel also adds mass. The fuel-air mass ratio is $0.058\,\phi$, and Eq.~\eqref{eq:cons} must then include it. Each species is treated as a thermally perfect gas. Its enthalpy $h_i(T)$ includes the enthalpy of formation, and it is taken from tables or from the expressions of statistical thermodynamics \cite{anderson}.
+
+\subsubsection{Combustor}
+The enthalpy becomes $h(T, Y_i) = \sum_i Y_i h_i(T)$. No heat-addition term appears: the total enthalpy is constant, and the temperature rises because the composition changes. With $q = 0$ and constant area, Eq.~\eqref{eq:cons} becomes
+\begin{equation}
+\rho_4 u_4 = \rho_3 u_3, \qquad p_4 + \rho_4 u_4^2 = p_3 + \rho_3 u_3^2, \qquad h_4(T_4, Y_{i,4}) + \tfrac{1}{2}u_4^2 = h_3(T_3, Y_{i,3}) + \tfrac{1}{2}u_3^2
+\label{eq:eqcomb}
+\end{equation}
+These equations are solved together with $p = \rho R T$, where $R$ is evaluated for the local composition, and with the condition that $Y_{i,4}$ is the equilibrium composition at $T_4$ and $p_4$.
+
+The equilibrium composition follows the method of the course notes \cite{notesone}. The products are taken as $\mathrm{CO_2}$, $\mathrm{H_2O}$, $\mathrm{N_2}$, and $\mathrm{O_2}$ with the minor species CO, $\mathrm{H_2}$, OH, and NO. At a given $T$ and $p$, the mole fractions follow from the four element balances and from one equilibrium-constant relation $K_p(T)$ for each of the four independent reactions. Each $K_p$ follows from the standard Gibbs free-energy change of its reaction \cite{notesone,anderson,liepmann}.
+
+The Rayleigh relations of Eq.~\eqref{eq:rayleigh} no longer apply, so Eq.~\eqref{eq:eqcomb} is solved numerically with $u_4$ as the single unknown. For a trial $u_4$, the momentum equation gives $p_4$ and the energy equation gives $h_4$. An inner bisection on $T_4$ then finds the temperature at which the equilibrium mixture at $p_4$ has the enthalpy $h_4$. It also returns the composition and $\rho_4$. The mass residual $\rho_4u_4 - \rho_3u_3$ is driven to zero by bisection on the subsonic branch, as in the baseline code. Thermal choking again appears as the absence of a root.
+
+\subsubsection{Nozzle}
+The isentropic relations of Eq.~\eqref{eq:isen} are replaced by the conditions $s(T, p, Y_i) = s_4$ and $h + \tfrac{1}{2}u^2 = h_{0,4}$, evaluated either with the composition frozen at station 4 or with the composition in equilibrium at each pressure \cite{anderson}. For each pressure these conditions give $T$, $\rho$, and $u$. The throat is located at the pressure at which the mass flux $\rho u$ is largest, and the exit at the lower pressure at which $\rho_e u_e A_e = \rho^* u^* A^*$. The area-Mach relation is not used.
+
+\subsection{Expected Changes}
+\begin{enumerate}
+\item $c_p(T)$ increases with temperature as the vibrational modes of the molecules become excited \cite{notesone,anderson}. For air it rises from \rCpTlo{} to \SI{\rCpThi}{kJ/(kg.K)} between $T_{0,3}$ and \SI{1800}{K} (Sec.~\ref{sec:sensitivity}). Water vapor and carbon dioxide have more vibrational modes than $\mathrm{N_2}$ and $\mathrm{O_2}$ \cite{notesone}, so the products have a larger $c_p$ than air.
+\item $\gamma(T)$ decreases. For air it falls from \rGamTlo{} at the combustor entrance to \rGamN{} at \SI{1800}{K}, and it is lower still in the products.
+\item $h(T, Y_i)$ contains the chemical energy, so the heat release follows from $\phi$ and is not an input. Below \SI{1800}{K} and for lean mixtures the equilibrium products are expected to be close to those of complete combustion, so dissociation should change the heat release only slightly.
+\item The combustor-exit temperature is lower than the CPG value for the same energy release, because $c_p$ is larger. The \SI{1800}{K} limit is reached at a larger energy release and is expected to remain the binding constraint.
+\item The nozzle needs a larger expansion ratio for the same pressure ratio, and the exit static temperature is higher, as the $\gamma = \rGamN$ case of Table~\ref{tab:sens} indicates. Because little dissociation occurs below \SI{1800}{K}, the frozen and equilibrium expansions should differ only slightly.
+\item At the same $T_{0,4}$ and $p_{0,4}$, $u_e$ is higher than the CPG value because the enthalpy drop of the expansion is larger; the $\gamma = \rGamN$ case of Table~\ref{tab:sens} gives \rUeGamGain\%. At the same fuel flow, the lower $T_{0,4}$ offsets this gain, so the net change in $u_e$ is expected to be small.
+\end{enumerate}
+
+\section{Conclusions and Recommended Design}
+The one-dimensional CPG model leads to the following conclusions:
+\begin{enumerate}
+\item The minimum contraction ratio for starting at $M_\infty = 3.0$ is \rAtAcMin. The design contraction of 0.75 starts at flight Mach numbers of \rMstart{} and above, so it starts at the design condition.
+\item The normal shock at $M = 3.0$ removes \rShockLoss\% of the stagnation pressure. It is the largest stagnation-pressure loss in the flow path, and without heat addition it leaves the exit velocity below the flight speed.
+\item Thermal choking occurs at $q = \SI{\rQchoke}{MJ/kg}$. The limit $T_{0,4} \le \SI{1800}{K}$ is reached first, at $q = \SI{\rQT}{MJ/kg}$, where $M_4 = \rMfour$.
+\item The exit velocity increases with heat addition up to the temperature limit. The stagnation temperature sets the velocity scale $\sqrt{2c_pT_{0,4}}$, and the stagnation pressure sets the fraction of that scale that the nozzle converts to exit velocity.
+\item The largest acceptable exit velocity is \SI{\rUeOpt}{m/s}, at $q = \SI{\rQT}{MJ/kg}$ and $A_e/A^* = \rARopt$ with $p_e = 0.9\,p_\infty$.
+\end{enumerate}
+
+The recommended design is $q = \SI{\rQT}{MJ/kg}$ with the pressure-matched nozzle, $A_e/A^* = \rARdes$. It gives $M_e = \rMeDes$ and $u_e = \SI{\rUeDes}{m/s}$, and it has the largest effective exhaust velocity. It requires $A_3/A_c = \rAthree$, $A^*/A_c = \rAstarAc$, and $A_e/A_c = \rAeAc$.
+
+Of the assumptions examined, the CPG model of the hot gas is judged to limit the fidelity of these values the most. The next step is the equilibrium model of Sec.~\ref{sec:advanced}, which would correct the heat addition at the temperature limit and the nozzle expansion ratio.
+
+\clearpage
+\section*{Appendix: Source Code}
+The MATLAB files below perform every calculation in this report. Running \texttt{ramjet\_main.m} computes all results and prints the main values. The scripts that only format the tables and draw the figures from these results are not listed.
+
+\code{ramjet_main.m}
+\code{ramjet_params.m}
+\code{gasdyn.m}
+\code{bisect.m}
+\code{ramjet_combustor.m}
+\code{ramjet_flowpath.m}
+\code{ramjet_analysis.m}
+\code{ramjet_validation.m}
+\code{rayleigh_march.m}
+\code{air_tpg.m}
+
+\bibliography{references}
+
+\end{document}
